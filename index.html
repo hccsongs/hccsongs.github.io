@@ -177,6 +177,24 @@ h2{font-size:18px;line-height:1.2}
 .sg em,.solo{font-style:normal;color:var(--pop);font-weight:700}
 .sg em{font-size:.9em;line-height:1.3;height:1.3em;padding-inline-end:.3em}.sg em.free{width:0;padding:0}
 #acts2{padding-block:6px 4px}
+#kb{font-variant-numeric:lining-nums;background:var(--tint);border-radius:14px;padding:12px 14px;margin-block:8px 10px;max-width:680px}
+#kb h2{font-size:15px;color:var(--soft);font-weight:500}
+#kb .top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#kb .top button{flex:none}
+#kbt{white-space:pre-wrap;overflow-wrap:anywhere;font-size:19px;line-height:1.35;font-weight:500}
+#kbf{display:grid;gap:12px}
+#kbf label{display:grid;gap:6px}
+#kbf textarea{resize:vertical;field-sizing:content;min-height:84px;max-height:40dvh}
+#kbl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+#kbl:not(.fix){max-height:min(44dvh,340px);overflow:auto}
+#kbl .p{width:100%;text-align:start;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px}
+#kbl .p span{white-space:pre-wrap;overflow-wrap:anywhere}
+#kbl .p i{font-style:normal;font-size:15px;color:var(--soft)}
+#kbl .p[aria-pressed=true]{background:var(--pop);border-color:var(--pop);color:light-dark(#fff,#2a0615);font-weight:700}
+#kbl .p[aria-pressed=true] i{color:inherit}
+#kbl.fix li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:start}
+#kbl.fix textarea{min-height:46px}
+#kbadd{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 pre{margin:0;overflow-x:auto;font:.86em/1.35 "Ubuntu Mono",ui-monospace,monospace}
 #sheet.nc :is(em,.solo){display:none}
 #bar{position:fixed;inset:auto 0 0;background:var(--deep);color:#fff;z-index:3;border-top:1px solid #ffffff33}
@@ -191,7 +209,18 @@ pre{margin:0;overflow-x:auto;font:.86em/1.35 "Ubuntu Mono",ui-monospace,monospac
     <button id="fd" aria-label="Smaller text">A−</button><button id="fu" aria-label="Larger text">A+</button>
   </div><div class="w" id="run" hidden><button id="rp">Previous</button><span id="rt"></span><button id="rn">Next</button></div></header>
   <div id="lchip" hidden><div class="w" id="lct"></div></div>
-  <div class="w"><h1 id="st"></h1><p class="note" id="by" hidden></p><div class="acts" id="acts2"><button id="ct">Hide chords</button><button id="ed">Edit</button></div><div id="sheet"></div></div>
+  <div class="w"><h1 id="st"></h1><p class="note" id="by" hidden></p>
+  <section id="kb" aria-labelledby="kbh" hidden>
+    <div id="kbv"><div class="top"><h2 id="kbh">Keyboard notes</h2><button id="kbe">Add</button></div><p id="kbt"></p><p class="note" id="kbo" hidden></p></div>
+    <div id="kbf" hidden>
+      <label for="kbi"><h2>Keyboard notes</h2><textarea id="kbi" rows="3" maxlength="2000" placeholder="Beat, tempo, sounds, anything you like. For example: 6/8 slow rock, 68 bpm, soft pad in verse 1"></textarea></label>
+      <div class="acts"><button class="go" id="kbs">Save notes</button><button id="kbx">Cancel</button><button id="kbk">Add to favourites</button></div>
+      <div class="top"><h2>Favourites</h2><button id="kbm">Edit favourites</button></div>
+      <p class="note" id="kbn"></p>
+      <ul id="kbl"></ul>
+      <div id="kbadd" hidden><input id="kbq" maxlength="500" autocomplete="off" aria-label="New favourite" placeholder="New favourite"><button id="kbp">Add</button></div>
+    </div>
+  </section><div class="acts" id="acts2"><button id="ct">Hide chords</button><button id="ed">Edit</button></div><div id="sheet"></div></div>
 </main>
 <div id="bar" hidden><div class="w"><p id="bart"></p><button class="go" id="baro">Open</button><button id="barx" style="background:transparent;color:#fff">Stop</button></div></div>
 
@@ -257,7 +286,7 @@ async function connect() {
   db = Band.db; dl = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 9000); } }; show('bak', true);
   Band.onLive(n => { now = n; follow(); });
   if (!db) { clearTimeout(late); say('The songs aren\'t available here. Reload the page and try again.'); return; }
-  connectSets();
+  connectSets(); connectKb();
   db.collection('songs').onSnapshot(s => {
     if (!s.metadata.fromCache) { clearTimeout(late); loaded = true; say(''); }
     take(s.docs);
@@ -300,9 +329,9 @@ $('more').onclick = () => { all = true; list(); };
 const open = id => { location.hash = 'song-' + id; };
 function route() {
   const id = (location.hash.match(/^#song-(\w+)$/) || [])[1], s = id && songs.find(x => x.id === id);
-  const was = cur && cur.id;
+  const was = cur && cur.id; if (kbEd && (!s || s.id !== kbEd)) leaveKb();
   if (s) { if (was !== s.id) { if (!slot(from, s.id)) from = slot(today(), s.id) ? today() : ''; shift = want && want.id === s.id ? want.shift : slotShift(slot(from, s.id), s); want = null; scrollTo(0, 0); lead(s); } cur = s; sheet(); lock(); } else { cur = null; if (was) { scrollTo(0, 0); } }
-  show('home', !s); show('song', !!s); bar(); chip(); run(); if (!s && tab === 'plan') plan();
+  show('home', !s); show('song', !!s); kb(); bar(); chip(); run(); if (!s && tab === 'plan') plan();
 }
 addEventListener('hashchange', route);
 function row(r, key) {
@@ -343,6 +372,84 @@ $('back').onclick = () => { location.hash = ''; };
 $('ed').onclick = () => edit(cur);
 async function lock() { try { await navigator.wakeLock?.request('screen'); } catch {} }
 
+/* ---------- keyboard notes: kb/<song id> holds a song's notes, kb/fav-... the favourites everyone picks from ---------- */
+let kbs = {}, favs = [], kbOn = null, kbEd = '', fixing = false, drawn = '';
+const putKb = (id, text) => text ? db.doc('kb/' + id).set({ text, updated: Date.now() }) : db.doc('kb/' + id).delete();
+const putFav = (id, text) => db.doc('kb/' + id).set({ fav: true, text, updated: Date.now() });
+const neat = t => t.replace(/[ \t]+$/gm, '').trim();
+const uses = (t, f) => ('\n' + t + '\n').includes('\n' + f + '\n');
+const without = (t, f) => neat(('\n' + t + '\n').replace('\n' + f + '\n', () => '\n'));
+function connectKb() {
+  db.collection('kb').onSnapshot(s => {
+    kbOn = true; kbs = {}; favs = [];
+    s.docs.forEach(d => { const v = d.data(); if (typeof v.text !== 'string') return; if (v.fav === true) favs.push({ id: d.id, text: v.text }); else kbs[d.id] = v.text; });
+    kb();
+  }, () => { kbOn = false; kb(); });
+}
+function kb() {
+  if (!cur) return;
+  const t = kbs[cur.id] || '';
+  show('kb', !!t || !!kbEd || (mayEdit && kbOn !== null)); show('kbv', !kbEd); show('kbf', !!kbEd);
+  $('kbt').textContent = t; show('kbt', !!t); show('kbe', mayEdit && kbOn === true); $('kbe').textContent = t ? 'Change' : 'Add';
+  $('kbo').textContent = 'These aren\'t switched on in Firebase yet. Once they are, reload this page.'; show('kbo', kbOn === false);
+  if (kbEd) favList();
+}
+function favList() {
+  const t = neat($('kbi').value), count = f => Object.values(kbs).filter(x => uses(x, f.text)).length;
+  const L = favs.map(f => ({ ...f, n: count(f) })).sort((a, b) => fixing ? a.id.localeCompare(b.id) : b.n - a.n || a.text.localeCompare(b.text));
+  $('kbk').disabled = !t || favs.some(f => f.text === t); $('kbm').textContent = fixing ? 'Done' : 'Edit favourites'; show('kbm', favs.length > 0 || fixing); show('kbadd', fixing);
+  $('kbn').textContent = fixing ? 'Changing a favourite here doesn\'t change songs that already use it.' : favs.length ? 'Tap one to put it in the notes. Tap it again to take it out.' : 'None yet. Type a beat or tempo you use a lot, then tap Add to favourites.';
+  const sig = fixing + '|' + L.map(f => fixing ? f.id : f.id + f.text + f.n).join('|'), box = $('kbl');
+  if (sig !== drawn && !(fixing && box.contains(document.activeElement) && document.activeElement.matches('textarea') && drawn.startsWith('true'))) {
+    drawn = sig; box.className = fixing ? 'fix' : '';
+    box.replaceChildren(...L.map(f => { const li = el('li'); li.dataset.id = f.id; li.append(...(fixing ? fixRow(f) : pickRow(f))); return li; }));
+  }
+  for (const li of box.children) {                     // the same rows: only refresh what they show
+    const f = favs.find(x => x.id === li.dataset.id), e = li.firstChild; if (!f) continue;
+    if (!fixing) e.setAttribute('aria-pressed', uses(t, f.text)); else if (e !== document.activeElement) e.value = f.text;
+  }
+}
+function pickRow(f) {
+  const b = el('button', 'p'); b.append(el('span', '', f.text), el('i', '', f.n ? f.n + (f.n === 1 ? ' song' : ' songs') : ''));
+  b.onclick = () => {
+    const t = neat($('kbi').value), to = uses(t, f.text) ? without(t, f.text) : t ? t + '\n' + f.text : f.text;
+    if (to.length > 2000) return toast('These notes are full. Take something out first.'); $('kbi').value = to; favList();
+  };
+  return [b];
+}
+function fixRow(f) {
+  const a = el('textarea'), x = el('button', '', 'Remove'); a.rows = 1; a.maxLength = 500; a.value = f.text; a.setAttribute('aria-label', 'Favourite'); x.setAttribute('aria-label', 'Remove ' + f.text);
+  a.onchange = () => {
+    const was = (favs.find(y => y.id === f.id) || f).text, t = neat(a.value); if (t === was) return;
+    if (!t || favs.some(y => y.id !== f.id && y.text === t)) { a.value = was; return toast(t ? 'That one is already in your favourites.' : 'Tap Remove to take a favourite off.'); }
+    putFav(f.id, t).then(() => toast('Favourite updated'), e => { a.value = was; toast(why(e)); });
+  };
+  x.onclick = () => { const now = favs.find(y => y.id === f.id) || f; db.doc('kb/' + f.id).delete().then(() => toast('Favourite removed', () => putFav(f.id, now.text).catch(e => toast(why(e)))), e => toast(why(e))); };
+  return [a, x];
+}
+function newFav(t) {
+  t = neat(t); if (!t) return false;
+  if (t.length > 500) { toast('That\'s too long for a favourite. Keep it under 500 letters.'); return false; }
+  if (favs.some(f => f.text === t)) { toast('That one is already in your favourites.'); return false; }
+  putFav('fav-' + newId(), t).then(() => toast('Added to favourites'), e => toast(why(e))); return true;
+}
+function shut() { kbEd = ''; fixing = false; drawn = ''; $('kbl').replaceChildren(); kb(); }
+function leaveKb() {                                   // moving to another song keeps what was typed
+  const id = kbEd, t = neat($('kbi').value), was = kbs[id] || '', s = known({ id }); shut(); if (!s || t === was) return;
+  putKb(id, t).then(() => toast('Keyboard notes saved for "' + s.title + '"'), e => toast(why(e)));
+}
+$('kbe').onclick = () => { kbEd = cur.id; fixing = false; drawn = ''; $('kbi').value = kbs[cur.id] || ''; kb(); if (!favs.length || matchMedia('(pointer:fine)').matches) $('kbi').focus(); };
+$('kbi').oninput = favList; $('kbx').onclick = shut;
+$('kbs').onclick = async () => {
+  const id = kbEd, t = neat($('kbi').value); $('kbs').disabled = true;
+  try { await putKb(id, t); if (t) kbs[id] = t; else delete kbs[id]; if (kbEd === id) shut(); toast(t ? 'Keyboard notes saved' : 'Keyboard notes cleared'); } catch (e) { toast(why(e)); }
+  $('kbs').disabled = false;
+};
+$('kbk').onclick = () => newFav($('kbi').value);
+$('kbm').onclick = () => { fixing = !fixing; favList(); };
+$('kbp').onclick = () => { if (newFav($('kbq').value)) $('kbq').value = ''; };
+$('kbq').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('kbp').click(); } };
+
 /* ---------- add, edit, import ---------- */
 function edit(s) {
   editing = s || null; $('dh').textContent = s ? 'Edit song' : 'Add a song';
@@ -381,14 +488,15 @@ $('savem').onclick = () => save(true); $('cancel').onclick = () => $('dlg').clos
 $('add').onclick = $('add2').onclick = () => edit(null);
 $('del').onclick = async () => {
   const s = editing; try { await db.doc('songs/' + s.id).delete(); } catch (e) { return err(why(e)); }
-  $('dlg').close(); location.hash = ''; toast('Deleted "' + s.title + '"', () => put(s).catch(e => toast(why(e))));
+  const k = kbs[s.id]; if (k) putKb(s.id, '').catch(() => {});
+  $('dlg').close(); location.hash = ''; toast('Deleted "' + s.title + '"', () => put(s).then(() => k && putKb(s.id, k)).catch(e => toast(why(e))));
 };
 $('pick').onclick = () => $('files').click();
 $('files').onchange = async e => {
-  const got = [], bad = []; const files = [...e.target.files]; e.target.value = '';
+  const got = [], bad = [], liked = []; const files = [...e.target.files]; e.target.value = '';
   for (const f of files) {
     const t = await f.text();
-    if (/\.json$/i.test(f.name)) { try { for (const s of JSON.parse(t).songs) if (s.title) got.push({ title: String(s.title), artist: String(s.artist || ''), note: String(s.note || ''), key: String(s.key || ''), text: String(s.text) }); } catch { bad.push(f.name); } continue; }
+    if (/\.json$/i.test(f.name)) { try { const j = JSON.parse(t); if (Array.isArray(j.favourites)) liked.push(...j.favourites.filter(x => typeof x === 'string')); for (const s of j.songs) if (s.title) got.push({ keyboard: String(s.keyboard || '').slice(0, 2000), title: String(s.title), artist: String(s.artist || ''), note: String(s.note || ''), key: String(s.key || ''), text: String(s.text) }); } catch { bad.push(f.name); } continue; }
     const parts = t.split(/^\s*\{\s*(?:new_song|ns)\b[^}]*\}\s*$/im).filter(x => x.trim());
     parts.forEach(x => { const p = Engine.parse(x), L = Engine.lyricLines(p); if (L.length) got.push({ title: p.meta.title || (parts.length === 1 ? f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ') : L[0]), key: '', text: x.trim() }); else bad.push(f.name); });
   }
@@ -396,12 +504,15 @@ $('files').onchange = async e => {
   try {
     const put1 = got.map(s => { const old = songs.find(x => norm(x.title) === norm(s.title)); return ['songs/' + (old ? old.id : newId()), body(s)]; });
     $('pick').textContent = 'Adding ' + got.length + '…'; await db.many(put1, k => { n = k; });
+    const extra = put1.flatMap(([at], i) => got[i].keyboard ? [[at.replace('songs/', 'kb/'), { text: got[i].keyboard, updated: Date.now() }]] : [])
+      .concat([...new Set(liked.map(x => x.trim().slice(0, 500)))].filter(x => x && !favs.some(f => f.text === x)).map(x => ['kb/fav-' + newId(), { fav: true, text: x, updated: Date.now() }]));
+    if (extra.length) await db.many(extra).catch(() => bad.push('the keyboard notes, which didn\'t save'));   // a song file without notes leaves the saved ones alone
   }
   catch (x) { err((n ? n + ' of ' + got.length + ' songs were added, then it stopped. ' : '') + why(x)); $('pick').textContent = 'Choose files'; return; }
   $('pick').textContent = 'Choose files';
   if (bad.length) err((n ? 'Added ' + n + '. ' : '') + 'No song found in: ' + bad.join(', ')); else if (n) { $('dlg').close(); toast('Added ' + n + (n === 1 ? ' song' : ' songs')); }
 };
-$('bak').onclick = async () => { try { await dl.save({ filename: 'song-library-backup.json', data: JSON.stringify({ songs: songs.map(({ title, artist, note, key, text }) => ({ title, artist, note, key, text })) }, null, 1) }); } catch { err('The backup wasn\'t downloaded.'); } };
+$('bak').onclick = async () => { try { await dl.save({ filename: 'song-library-backup.json', data: JSON.stringify({ songs: songs.map(({ id, title, artist, note, key, text }) => ({ title, artist, note, key, text, ...(kbs[id] ? { keyboard: kbs[id] } : {}) })), favourites: favs.map(f => f.text) }, null, 1) }); } catch { err('The backup wasn\'t downloaded.'); } };
 $('sample').onclick = async () => {                    // John Newton, 1779: public domain
   const s = { id: newId(), title: 'Amazing Grace (sample)', key: 'G', text: '[Verse]\n.  G         G7     C         G\n Amazing grace, how sweet the sound\n.     G                D\n That saved a wretch like me\n.  G         G7       C        G\n I once was lost, but now am found\n.    G         D      G\n Was blind, but now I see' };
   try { await put(s); toast('Sample added. Delete it any time from Edit.'); } catch (e) { toast(why(e)); }
@@ -510,7 +621,7 @@ function lead(s) { if (mode !== 'lead' || !mayEdit || !s) return; clearTimeout(s
 function follow() {
   if (mode !== 'follow' || !now || !now.at || now.at === seenAt || Date.now() - now.at > 4 * 3600e3) return;
   const s = songs.find(x => x.id === now.song); if (!s) return;
-  seenAt = now.at; if ($('dlg').open) return;
+  seenAt = now.at; if ($('dlg').open || kbEd) return;
   if (cur && cur.id === s.id) { shift = now.shift || 0; sheet(); chip(); } else { want = { id: s.id, shift: now.shift || 0 }; from = ''; open(s.id); }
 }
 function chip() { const t = !cur ? '' : mode === 'lead' ? 'Leading: this song is on every screen set to Follow.' : mode === 'follow' && now ? 'Following ' + (now.by || 'the leader') + '.' : ''; $('lct').textContent = t; show('lchip', !!t); }
@@ -586,7 +697,7 @@ hot?.snapshot?.(() => ({ q: $('q').value, d: $('dlg').open ? { id: editing && ed
 const boot = d => { if (d?.q) $('q').value = d.q; if (d?.d) { edit(null); const x = d.d; if (x.id) { editing = songs.find(s => s.id === x.id) || { id: x.id, title: x.n, note: x.o }; $('dh').textContent = 'Edit song'; show('savem', false); show('bulk', false); } $('fn').value = x.n; $('fa').value = x.a || ''; $('fk').value = x.k; $('ft').value = x.t; } };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 ui(); if (!SR) $('heard').textContent = OTHER;
-window.setRole = (canEdit, name) => { mayEdit = canEdit; myName = name; roles(); if (cur) sheet(); };
+window.setRole = (canEdit, name) => { mayEdit = canEdit; myName = name; roles(); if (cur) { sheet(); kb(); } };
 window.startSongs = connect;
 }</script>
 <script src="gate.js"></script>
