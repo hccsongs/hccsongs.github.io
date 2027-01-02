@@ -108,7 +108,8 @@ h2{font-size:18px;line-height:1.2}
 .list button{width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:10px 4px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
 .list b{font-weight:700;overflow-wrap:anywhere}
 .list span{grid-column:1;color:var(--soft);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list i{grid-column:2;grid-row:1/3;font-style:normal;font-weight:700;color:var(--pop)}
+.list .kn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:lining-nums}
+.list i{grid-column:2;grid-row:1/span 3;font-style:normal;font-weight:700;color:var(--pop)}
 #hits .list button{background:var(--tint);border:0;border-radius:12px;padding:14px;margin-bottom:8px}
 #hits .list li:first-child b{font-size:21px;line-height:1.2}
 #hits .list button.strong{background:var(--pop);color:light-dark(#fff,#2a0615)}
@@ -230,7 +231,7 @@ dialog::backdrop{background:#150a14b8}
 dialog form{display:grid;gap:12px}
 dialog label{display:grid;gap:4px;font-weight:700}
 dialog label .note{font-weight:400}
-#two{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:10px}#two label:first-child{grid-column:1/-1}
+#two{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:10px}
 #ft{font:15px/1.4 "Ubuntu Mono",ui-monospace,monospace;white-space:pre;overflow:auto;height:min(40dvh,340px)}
 #msg{color:var(--pop);font-weight:700}
 #bulk{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
@@ -239,7 +240,7 @@ dialog label .note{font-weight:400}
 </style>
 <dialog id="dlg" aria-labelledby="dh"><form id="form">
   <h2 id="dh" style="font-size:24px">Add a song</h2>
-  <div id="two"><label for="fn">Title<input id="fn" autocomplete="off"></label><label for="fa">Artist<input id="fa" autocomplete="off" placeholder="Optional"></label><label for="fk">Key<input id="fk" autocomplete="off" placeholder="Auto"></label></div>
+  <div id="two"><label for="fn">Title<input id="fn" autocomplete="off"></label><label for="fk">Key<input id="fk" autocomplete="off" placeholder="Auto"></label></div>
   <label for="ft">Lyrics and chords<span class="note">Paste from Songlib's Edit screen. ChordPro and plain chords above words work too.</span><textarea id="ft" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea></label>
   <div class="acts" style="align-items:center"><button type="button" id="simp">Simplify chords</button><span class="note" id="simpt" role="status"></span></div>
   <p id="msg" role="alert" hidden></p>
@@ -301,25 +302,26 @@ function roles() {
 }
 
 /* ---------- lists ---------- */
-function item(s, line, tag, strong) {
+function item(s, line, tag, strong, notes) {
   const li = el('li'), b = el('button', strong ? 'strong' : '');
-  b.append(el('b', '', s.title), el('span', '', line || ''));
+  b.append(el('b', '', s.title)); if (notes) b.append(el('span', 'kn', notes)); if (line) b.append(el('span', '', line));
   if (tag) b.append(el('i', '', tag));
   b.onclick = () => { from = ''; open(s.id); }; li.append(b); return li;
 }
-const about = s => [s.artist, s.note].filter(Boolean).join(' · ');
-const first = (s, i) => about(s) || (ix.rows[i] ? ix.rows[i].lines.find(l => norm(l) !== norm(s.title)) || '' : '');
+// the artist stays saved with a song and can still be searched, but it isn't shown anywhere
+const notesOf = s => (kbs[s.id] || '').split('\n').map(x => x.trim()).filter(Boolean).join(' · ');
 function list() {
   const q = $('q').value.trim(), none = loaded && !songs.length;
   show('empty', none); show('lib', songs.length > 0);
   if (q) {
     const r = Engine.search(ix, q);
     $('libh').textContent = r.length ? (r.length === 1 ? '1 song found' : r.length + ' songs found') : 'No song matches "' + q + '"';
-    $('libl').replaceChildren(...r.map(x => item(x.song, x.line))); show('more', false);
+    const f = Engine.fold(q);                           // the lyric line is only useful when the words, not the title, matched
+    $('libl').replaceChildren(...r.map(x => item(x.song, Engine.fold(x.song.title).includes(f) ? '' : x.line, baseKey(x.song), false, notesOf(x.song)))); show('more', false);
   } else {
     $('libh').textContent = songs.length === 1 ? '1 saved song' : songs.length + ' saved songs';
     const n = all ? songs.length : 300;
-    $('libl').replaceChildren(...songs.slice(0, n).map((s, i) => item(s, first(s, i)))); show('more', songs.length > n);
+    $('libl').replaceChildren(...songs.slice(0, n).map(s => item(s, '', baseKey(s), false, notesOf(s)))); show('more', songs.length > n);
   }
 }
 let qT; $('q').oninput = () => { touched = true; clearTimeout(qT); qT = setTimeout(list, 140); };
@@ -358,7 +360,7 @@ function row(r, key) {
 }
 function sheet() {
   const p = Engine.parse(cur.text), key = Engine.keyOf(cur, p);
-  $('st').textContent = cur.title; $('by').textContent = about(cur); show('by', !!about(cur));
+  $('st').textContent = cur.title; $('by').textContent = cur.note || ''; show('by', !!cur.note);
   $('key').replaceChildren(Engine.moveKey(key, shift) || '–', el('small', '', shift ? (shift > 0 ? '+' : '−') + Math.abs(shift) : 'key'));
   $('ct').textContent = chordsOn ? 'Hide chords' : 'Show chords'; $('sheet').className = chordsOn ? '' : 'nc'; $('sheet').style.setProperty('--fs', fs + 'px');
   $('sheet').replaceChildren(...p.secs.map(s => { const x = el('section'); if (s.name) x.append(el('h2', '', s.name)); x.append(...s.rows.map(r => row(r, key))); return x; }), ...(p.secs.length ? [] : [el('p', 'note', mayEdit ? 'No lyrics saved for this song yet. Tap Edit to add them.' : 'No lyrics saved for this song yet.')]));
@@ -383,7 +385,7 @@ function connectKb() {
   db.collection('kb').onSnapshot(s => {
     kbOn = true; kbs = {}; favs = [];
     s.docs.forEach(d => { const v = d.data(); if (typeof v.text !== 'string') return; if (v.fav === true) favs.push({ id: d.id, text: v.text }); else kbs[d.id] = v.text; });
-    kb();
+    kb(); if (songs.length) list(); pickList();
   }, () => { kbOn = false; kb(); });
 }
 function kb() {
@@ -453,7 +455,7 @@ $('kbq').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('kbp'
 /* ---------- add, edit, import ---------- */
 function edit(s) {
   editing = s || null; $('dh').textContent = s ? 'Edit song' : 'Add a song';
-  $('fn').value = s ? s.title : ''; $('fa').value = s ? s.artist || '' : ''; $('fk').value = s ? s.key || '' : ''; $('ft').value = s ? s.text : '';
+  $('fn').value = s ? s.title : ''; $('fk').value = s ? s.key || '' : ''; $('ft').value = s ? s.text : '';
   show('del', !!s); show('savem', !s); show('bulk', !s); show('msg', false); simp(null); if (!$('dlg').open) $('dlg').showModal();
 }
 const SIMP = 'C7 and C/E become C. A# becomes Bb, Gb becomes F#.'; let raw = null;
@@ -477,7 +479,7 @@ async function save(again) {
   if (key && !Engine.moveKey(key, 0)) return err('Write the key like C, F# or Am, or leave it blank.');
   const twin = songs.find(x => norm(x.title) === norm(title) && x !== editing);
   if (twin) return err('"' + title + '" is already saved. Change this title, or edit the saved one.');
-  const s = { id: editing ? editing.id : newId(), title, artist: $('fa').value.trim(), note: editing && editing.note || '', key, text };
+  const s = { id: editing ? editing.id : newId(), title, artist: editing && editing.artist || '', note: editing && editing.note || '', key, text };
   $('save').disabled = $('savem').disabled = true;
   try { await put(s); toast('Saved "' + title + '"'); if (again) edit(null); else { $('dlg').close(); if (!editing) open(s.id); } }
   catch (e) { err(why(e)); }
@@ -590,7 +592,7 @@ function pickList() {
   $('pcount').textContent = a.length ? a.length + (a.length === 1 ? ' song' : ' songs') + ' chosen. Tap a song again to take it off.' : 'Tap each song you want.';
   const L = q ? Engine.search(ix, q).map(x => x.song) : songs;
   $('pickl').replaceChildren(...(L.length ? L : []).map(s => {
-    const n = a.findIndex(x => x.id === s.id), li = item(s, about(s), n >= 0 ? 'Added ✓' : 'Add'), b = li.firstChild; b.setAttribute('aria-pressed', n >= 0);
+    const n = a.findIndex(x => x.id === s.id), li = item(s, '', n >= 0 ? 'Added ✓' : 'Add', false, notesOf(s)), b = li.firstChild; b.setAttribute('aria-pressed', n >= 0);
     b.onclick = () => { const c = planned(day); keep(day, c.some(x => x.id === s.id) ? c.filter(x => x.id !== s.id) : [...c, { id: s.id, title: s.title }]); }; return li;
   }), ...(L.length ? [] : [el('li', 'note', 'No song matches "' + q + '"')]));
   $('pickl').scrollTop = at;
@@ -693,8 +695,8 @@ document.querySelectorAll('#lang button').forEach(b => b.onclick = () => { lang 
 
 /* ---------- start, and carry typing across a page update ---------- */
 const hot = window.claude?.hot;
-hot?.snapshot?.(() => ({ q: $('q').value, d: $('dlg').open ? { id: editing && editing.id, n: $('fn').value, a: $('fa').value, o: editing && editing.note, k: $('fk').value, t: $('ft').value } : null }));
-const boot = d => { if (d?.q) $('q').value = d.q; if (d?.d) { edit(null); const x = d.d; if (x.id) { editing = songs.find(s => s.id === x.id) || { id: x.id, title: x.n, note: x.o }; $('dh').textContent = 'Edit song'; show('savem', false); show('bulk', false); } $('fn').value = x.n; $('fa').value = x.a || ''; $('fk').value = x.k; $('ft').value = x.t; } };
+hot?.snapshot?.(() => ({ q: $('q').value, d: $('dlg').open ? { id: editing && editing.id, n: $('fn').value, a: editing && editing.artist, o: editing && editing.note, k: $('fk').value, t: $('ft').value } : null }));
+const boot = d => { if (d?.q) $('q').value = d.q; if (d?.d) { edit(null); const x = d.d; if (x.id) { editing = songs.find(s => s.id === x.id) || { id: x.id, title: x.n, artist: x.a, note: x.o }; $('dh').textContent = 'Edit song'; show('savem', false); show('bulk', false); } $('fn').value = x.n; $('fk').value = x.k; $('ft').value = x.t; } };
 hot?.ready ? hot.ready(boot) : boot(hot?.data);
 ui(); if (!SR) $('heard').textContent = OTHER;
 window.setRole = (canEdit, name) => { mayEdit = canEdit; myName = name; roles(); if (cur) { sheet(); kb(); } };
