@@ -108,7 +108,7 @@ h2{font-size:18px;line-height:1.2}
 .list button{width:100%;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;padding:10px 4px;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
 .list b{font-weight:700;overflow-wrap:anywhere}
 .list span{grid-column:1;color:var(--soft);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list .kn{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:lining-nums}
+.kn,.list .kn{overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;white-space:normal;overflow-wrap:anywhere;font-variant-numeric:lining-nums}
 .list i{grid-column:2;grid-row:1/span 3;font-style:normal;font-weight:700;color:var(--pop)}
 #hits .list button{background:var(--tint);border:0;border-radius:12px;padding:14px;margin-bottom:8px}
 #hits .list li:first-child b{font-size:21px;line-height:1.2}
@@ -137,10 +137,11 @@ h2{font-size:18px;line-height:1.2}
 #pday input{width:auto;font-size:15px;padding:6px 10px;color:var(--ink)}
 #pl{list-style:none;margin:0;padding:0}
 #pl li{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}
-#pl .o{flex:1;border:0;border-radius:0;background:transparent;text-align:start;display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;column-gap:10px;align-items:center;padding:16px 4px;min-height:64px}
-#pl .n{color:var(--soft);font-weight:700}
-#pl b{font-size:20px;line-height:1.2;overflow-wrap:anywhere}
-#pl i{font-style:normal;font-weight:700;color:var(--pop)}
+#pl .o{flex:1;border:0;border-radius:0;background:transparent;text-align:start;display:grid;grid-template-columns:1.6em minmax(0,1fr) auto;column-gap:10px;align-items:center;align-content:center;padding:16px 4px;min-height:64px}
+#pl .n{color:var(--soft);font-weight:700;grid-row:1/span 2}
+#pl b{font-size:20px;line-height:1.2;overflow-wrap:anywhere;grid-column:2}
+#pl .kn{grid-column:2;color:var(--soft);font-size:15px;margin-top:3px}
+#pl i{grid-column:3;grid-row:1/span 2;font-style:normal;font-weight:700;color:var(--pop)}
 #pl .o:disabled{opacity:1}#pl .o:disabled b{color:var(--soft)}
 #pl li>button:not(.o){flex:none;min-width:44px;padding:6px 10px}
 #pl.edit li{flex-wrap:wrap;padding-bottom:10px}#pl.edit .o{flex:1 1 100%;padding-bottom:4px}
@@ -385,7 +386,7 @@ function connectKb() {
   db.collection('kb').onSnapshot(s => {
     kbOn = true; kbs = {}; favs = [];
     s.docs.forEach(d => { const v = d.data(); if (typeof v.text !== 'string') return; if (v.fav === true) favs.push({ id: d.id, text: v.text }); else kbs[d.id] = v.text; });
-    kb(); if (songs.length) list(); pickList();
+    kb(); if (songs.length) list(); if (tab === 'plan') plan(); pickList();
   }, () => { kbOn = false; kb(); });
 }
 function kb() {
@@ -562,7 +563,8 @@ function plan() {
   $('pl').className = sorting ? 'edit' : '';
   $('pl').replaceChildren(...a.map((x, i) => {
     const s = known(x), li = el('li'), b = el('button', 'o');
-    b.append(el('span', 'n', i + 1), el('b', '', s ? s.title : x.title), el('i', '', s ? Engine.moveKey(baseKey(s), slotShift(x, s)) : loaded ? 'Deleted' : '')); b.disabled = !s;
+    const kn = s ? notesOf(s) : '';
+    b.append(el('span', 'n', i + 1), el('b', '', s ? s.title : x.title), ...(kn ? [el('span', 'kn', kn)] : []), el('i', '', s ? Engine.moveKey(baseKey(s), slotShift(x, s)) : loaded ? 'Deleted' : '')); b.disabled = !s;
     b.onclick = () => { from = day; open(s.id); }; li.append(b);
     if (sorting) {
       const t = s ? s.title : x.title, mk = (label, name, off, f) => { const k = el('button', '', label); k.setAttribute('aria-label', name + ' ' + t); k.disabled = off; k.onclick = f; li.append(k); };
